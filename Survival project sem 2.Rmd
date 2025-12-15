@@ -1,0 +1,307 @@
+---
+title: "R Notebook"
+output:
+  word_document: default
+  html_notebook: default
+---
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code. 
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Ctrl+Shift+Enter*. 
+
+```{r}
+plot(cars)
+```
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.
+
+
+
+```{r}
+library(readr)
+data <-  read_csv("C:/Users/DELL/OneDrive/Uni/Time series/Birmingham data csv.csv",  show_col_types = FALSE)
+
+max_ts <- ts(data$max,
+             start     = c(2014, 1),
+             frequency = 12)
+
+ts.plot(max_ts,
+        main = "Monthly Max Temperature in Birmingham (2014-2022)",
+        xlab = "Year",
+        ylab = expression(paste("Max Temperature (", degree, "C)")),
+        col  = "blue",
+        lwd  = 2)
+
+
+```
+```{r}
+
+month_str   <- as.character(data$Month)       
+month_idx   <- as.numeric(substr(month_str, 6, 7))  
+year_vals   <- as.numeric(substr(month_str, 1, 4))
+temps       <- data$max                   
+
+
+# non‐finite
+good   <- which(!is.na(temps) & is.finite(temps))
+if(length(good) == 0) stop("No finite temperature values to plot.")
+yrs    <- sort(unique(year_vals[good]))
+cols   <- rainbow(length(yrs))
+y_rng  <- range(temps[good])
+
+plot(1, type="n",
+     xlim  = c(1,12),
+     ylim  = y_rng,
+     xaxt  = "n",
+     xlab  = "Month",
+     ylab  = "Max Temperature",
+     main  = "Monthly Max Temp by Month Across Years")
+
+axis(1, at=1:12, labels=month.abb)
+
+
+for(i in seq_along(yrs)) {
+  yr_sel <- which(year_vals == yrs[i] & !is.na(temps) & is.finite(temps))
+  if(length(yr_sel) == 0) next
+  this_x    <- month_idx[yr_sel]
+  this_y    <- temps[yr_sel]
+  lines(this_x, this_y,
+        type = "b",
+        pch  = 19,
+        lwd  = 1.5,
+        col  = cols[i])
+}
+
+legend("topright",
+       legend = yrs,
+       col    = cols,
+       lty    = 1,
+       pch    = 19,
+       title  = "Year",
+       cex    = 0.8)
+
+
+
+```
+```{r}
+#Autocorrelation Function (ACF) Plot (Graph 3)
+acf(max_ts, main="ACF of Max Temperature")
+
+```
+
+```{r}
+#Partial Autocorrelation Function (PACF) Plot (Graph 4)
+pacf(max_ts, main="PACF of Max Temperature")
+
+```
+```{r}
+#STL Decomposition of Time Series (Graph 5)
+decomp <- stl(max_ts, s.window="periodic")
+
+plot(decomp, main="STL Decomposition of Max Temperature")
+
+```
+
+```{r}
+#Graph 6
+
+max_ts <- ts(data$max, start=c(2014,1), frequency=12)
+
+decomp <- stl(max_ts, s.window="periodic")
+
+month_index <- 1:length(max_ts)
+
+trend <- decomp$time.series[, "trend"]
+seasonal <- decomp$time.series[, "seasonal"]
+remainder <- decomp$time.series[, "remainder"]
+original <- max_ts
+
+par(mfrow=c(4,1), mar=c(3,4,2,2))  
+
+# Original time series
+plot(month_index, original, type="l", col="orange", lwd=2,
+     main="Original Time Series", xlab="Month", ylab="")
+
+# Trend component
+plot(month_index, trend, type="l", col="orange", lwd=2,
+     main="Trend Component", xlab="Month", ylab="")
+
+# Seasonal component
+plot(month_index, seasonal, type="l", col="orange", lwd=2,
+     main="Seasonal Component", xlab="Month", ylab="")
+
+# Remainder (residual) component
+plot(month_index, remainder, type="l", col="orange", lwd=2,
+     main="Remainder (Residual) Component", xlab="Month", ylab="")
+
+par(mfrow=c(1,1))
+
+
+```
+```{r}
+#Original vs Seasonally Adjusted Time Series (Graph 7)
+
+adjusted <- max_ts - seasonal  
+
+ts.plot(max_ts, adjusted, col=c("blue", "red"), lwd=2,
+        main="Original vs Seasonally Adjusted Max Temperature",
+        ylab="Max Temperature", xlab="Year")
+legend("topright", legend=c("Original", "Seasonally Adjusted"), col=c("blue", "red"), lty=1)
+
+```
+
+```{r}
+#Residuals from ARIMA (Graph 8)
+max_ts <- ts(data$max, start=c(2014,1), frequency=12)
+
+model <- arima(max_ts, order=c(1,1,1))
+
+res <- residuals(model)
+
+par(mfrow=c(1,1))
+plot(res, type="l", col="blue", lwd=2,
+     main="Residuals from ARIMA(1,1,1)",
+     xlab="Time", ylab="Residuals")
+abline(h=0, col="red", lty=2)
+
+# Histogram
+hist(res, col="lightblue", main="Histogram of Residuals", xlab="Residual")
+
+# ACF of residuals
+acf(res, main="ACF of ARIMA Residuals")
+
+
+```
+```{r}
+ #Residuals From ARIMA with p value of Ljung – Box Test (Group 9)
+
+max_ts <- ts(data$max, start=c(2014,1), frequency=12)
+
+model <- arima(max_ts, order=c(1,1,1))
+
+
+raw_res <- residuals(model)
+sigma <- sqrt(model$sigma2)
+std_res <- raw_res / sigma
+
+ljung <- Box.test(std_res, lag=20, type="Ljung-Box")
+
+plot(std_res, type="l", col="blue", lwd=2,
+     main=paste("Standardized Residuals | Ljung-Box p-value =", round(ljung$p.value, 4)),
+     xlab="Time", ylab="Standardized Residuals")
+abline(h=0, col="red", lty=2)
+
+```
+```{r}
+max_ts <- ts(data$max, start=c(2014, 1), frequency=12)
+
+observed_ts <- window(max_ts, end=c(2022, 12))
+
+model <- arima(observed_ts, order=c(1,1,1))
+
+fcast <- predict(model, n.ahead=12)
+
+# Forecasted values
+forecast_ts <- ts(fcast$pred, start=c(2023,1), frequency=12)
+
+plot(observed_ts, col="blue", lwd=2, ylim=range(c(observed_ts, forecast_ts)),
+     main="Observed till 2022 vs Forecasted Temperature for 2023",
+     xlab="Year", ylab="Temperature ")
+
+lines(forecast_ts, col="red", lwd=2, lty=2)
+
+legend("topleft", legend=c("Observed", "Forecasted"),
+       col=c("blue", "red"), lty=c(1,2), lwd=2,
+       title="Temperature Data")
+
+```
+```{r}
+#Graph 10
+library(forecast)
+library(tseries)
+
+max_ts <- ts(data$max, start = c(2014, 1), frequency = 12)
+
+observed_ts <- window(max_ts, end = c(2022, 12))
+
+model <- auto.arima(observed_ts)
+
+fcast <- forecast(model, h = 24)
+
+plot(fcast,
+     main = "Observed until 2022 vs Forecasted Max Temperature for 2023",
+     xlab = "Year",
+     ylab = "Temperature",
+     flty = 2)    
+lines(observed_ts, col = "blue", lwd = 2)
+
+legend("topleft",
+       legend = c("Observed (2014–2022)", "Forecast (2023)"),
+       col    = c("blue", "black"),
+       lwd    = c(2, 1),
+       lty    = c(1, 2),
+       bty    = "n")
+```
+
+
+
+
+
+```{r}
+#Seasonal plot for ACF and PACF
+diff_max_ts<-diff(max_ts,lag = 12)
+
+acf(diff_max_ts, main = "seasonally difference maximal ACF")
+pacf(diff_max_ts, main = "seasonally difference maximal PACF")
+```
+
+```{r}
+library(readxl)
+library(forecast)
+library(Metrics)
+bham_temps <- read_csv("C:/Users/DELL/OneDrive/Uni/Time series/Birmingham data csv.csv",  show_col_types = FALSE)
+
+temperature_max_ts <- ts(bham_temps$max, start = c(2014, 1), frequency = 12)
+
+model_final <- arima(temperature_max_ts, order = c(0, 0, 0), seasonal = list(order = c(1, 1, 1), period = 12))
+
+horizon <- 24
+fcast <- forecast(model_final, h = horizon, level = c(80,95))
+forecast_line_only <- forecast(model_final, h = horizon, level = 0)
+predicted_values    <- forecast_line_only$mean
+
+# Actual observed max temperatures (Jan 2023–Dec 2024)
+actual_values <- c(13, 16, 15, 17, 21, 30, 26, 26,
+                   29, 24, 15, 14,
+                   15, 16, 15, 18, 25, 27, 28, 27,
+                   25, 18, 16, 14)
+
+comparison_df <- data.frame(
+  month    = 1:horizon,
+  forecast = as.numeric(predicted_values),
+  actual   = actual_values
+)
+
+print(comparison_df)
+
+plot(comparison_df$month, comparison_df$forecast, type = "l", col = "violet", lwd = 2,
+     ylim = range(c(comparison_df$forecast, comparison_df$actual)),
+     main = "Forecast vs Actual Maximum Temperature (Point Forecast)",
+     xlab = "Month", ylab = "Max Temperature")
+lines(comparison_df$month, comparison_df$actual, col = "lightblue", lwd = 2)
+legend("topleft", legend = c("Forecast", "Actual"),
+       col = c("violet", "lightblue"), lty = 1, lwd = 2)
+
+mae <- mae(actual_values,predicted_values)
+cat("Mean Absolute Error:", round(mae, 3), "\n")
+mape <- mape(actual_values,predicted_values)
+cat("Mean absolute percentage error", round(mape, 3), "\n")
+rmse <- rmse(actual_values,predicted_values)
+cat("root mean sqaure error:", round(rmse, 3), "\n")
+
+```
+
